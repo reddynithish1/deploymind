@@ -1,0 +1,7 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+data/live_events.json
+data/local_memory.json
+.pytest_cache/

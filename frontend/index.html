@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DeployMind · CI/CD agent with memory</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b0f17; --panel:#111827; --panel2:#0f1522; --line:#1f2a3c; --text:#e5e9f0; --muted:#8a97ad;
+    --accent:#7c9cff; --accent2:#a78bfa; --ok:#34d399; --bad:#f87171; --warn:#fbbf24; --roll:#fb923c;
+    --mono:'JetBrains Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box} html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,sans-serif}
+  button{font:inherit;cursor:pointer} input,select,textarea{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 9px;width:100%}
+  textarea{resize:vertical;min-height:64px}
+  .app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+  header{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,#0f1630,#0b0f17)}
+  .logo{font-weight:700;font-size:18px;letter-spacing:-.3px} .logo span{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;color:transparent}
+  .tag{font-size:12px;color:var(--muted)}
+  .pill{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .pill b{color:var(--text);font-weight:600}
+  .spacer{flex:1}
+  .toggle{display:flex;align-items:center;gap:8px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel)}
+  .sw{width:38px;height:22px;border-radius:999px;background:#374151;position:relative;transition:.2s;border:none}
+  .sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+  .sw.on{background:var(--ok)} .sw.on::after{left:19px}
+  .btn{border:1px solid var(--line);background:var(--panel);color:var(--text);padding:7px 12px;border-radius:8px}
+  .btn:hover{border-color:var(--accent)} .btn.primary{background:linear-gradient(90deg,#5b7cfa,#8b5cf6);border:none;font-weight:600}
+  .btn.sm{padding:4px 9px;font-size:12px} .btn.ghost{background:transparent}
+  .btn:disabled{opacity:.5;cursor:wait}
+  main{display:grid;grid-template-columns:330px 1fr 380px;min-height:0}
+  .col{min-height:0;overflow:auto;padding:14px;border-right:1px solid var(--line)} .col:last-child{border-right:none}
+  h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  .ev{display:flex;gap:9px;padding:8px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+  .ev:hover,.ev.sel{background:var(--panel);border-color:var(--line)}
+  .dot{width:9px;height:9px;border-radius:50%;margin-top:5px;flex:none}
+  .s-success{background:var(--ok)} .s-failure{background:var(--bad)} .s-rolled_back{background:var(--roll)}
+  .ev .t{font-size:13px;font-weight:500} .ev .m{font-size:11.5px;color:var(--muted)}
+  .live{font-size:10px;color:#0b0f17;background:var(--accent);border-radius:4px;padding:0 5px;margin-left:6px;font-weight:700}
+  .mono{font-family:var(--mono);font-size:12px}
+  pre.log{font-family:var(--mono);font-size:11.5px;background:#070a10;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:190px;overflow:auto;white-space:pre-wrap;color:#cbd5e1;margin:8px 0 0}
+  .steps{display:flex;gap:8px;flex-wrap:wrap}
+  .step{flex:1;min-width:150px;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--text)}
+  .step:hover{border-color:var(--accent)} .step .n{font-size:11px;color:var(--accent);font-weight:700;letter-spacing:.06em}
+  .step .d{font-size:12px;color:var(--muted)}
+  .diag h2{margin:0 0 6px;font-size:17px;letter-spacing:-.2px}
+  .seen{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;margin-bottom:8px}
+  .seen.y{background:rgba(52,211,153,.15);color:var(--ok)} .seen.n{background:rgba(251,191,36,.12);color:var(--warn)}
+  .bar{height:8px;background:#1f2937;border-radius:99px;overflow:hidden} .bar>i{display:block;height:100%;border-radius:99px}
+  ol.fix{margin:6px 0 0;padding-left:20px} ol.fix li{margin:4px 0}
+  .mem{border-left:3px solid var(--accent2);background:var(--panel2);padding:8px 10px;border-radius:0 8px 8px 0;margin:6px 0;font-size:12.5px}
+  .mem .h{font-size:11.5px;color:var(--muted);margin-bottom:3px} .mem.fb{border-left-color:var(--ok)} .mem.fb.rej{border-left-color:var(--bad)}
+  .row{display:flex;gap:8px;align-items:center} .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .lbl{font-size:11.5px;color:var(--muted);margin:8px 0 3px}
+  .gauge{display:flex;align-items:center;gap:14px}
+  .score{font-size:40px;font-weight:700;letter-spacing:-1px;line-height:1}
+  .lvl-high{color:var(--bad)} .lvl-medium{color:var(--warn)} .lvl-low{color:var(--ok)} .lvl-unknown{color:var(--muted)}
+  .sq{display:inline-block;width:18px;height:18px;border-radius:4px;margin-right:4px}
+  .tabs{display:flex;gap:4px;margin-bottom:12px} .tab{padding:6px 12px;border-radius:8px;border:1px solid transparent;background:none;color:var(--muted)}
+  .tab.on{background:var(--panel);border-color:var(--line);color:var(--text)}
+  .chat{display:flex;flex-direction:column;height:calc(100vh - 150px)}
+  .msgs{flex:1;overflow:auto;padding-right:4px} .msg{margin:8px 0;padding:10px 12px;border-radius:10px;max-width:92%;white-space:pre-wrap}
+  .msg.u{background:#1e2a4a;margin-left:auto} .msg.a{background:var(--panel);border:1px solid var(--line)}
+  .msg .tools{font-size:11px;color:var(--muted);margin-top:6px;font-family:var(--mono)}
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .compare .card{margin:0} .off{border-color:#3b2530} .on{border-color:#1f4636}
+  .muted{color:var(--muted)} .small{font-size:12px}
+  .weeks{display:flex;align-items:flex-end;gap:2px;height:44px;margin:4px 0 2px}
+  .weeks i{flex:1;background:var(--bad);opacity:.75;border-radius:2px 2px 0 0;min-height:1px}
+  .spin{display:inline-block;width:12px;height:12px;border:2px solid var(--muted);border-top-color:transparent;border-radius:50%;animation:s 1s linear infinite;vertical-align:-2px}
+  @keyframes s{to{transform:rotate(360deg)}}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1f2a44;border:1px solid var(--accent);padding:9px 16px;border-radius:10px;z-index:9}
+  .lc{display:grid;grid-template-columns:28px 1fr 44px 60px;gap:6px;align-items:center;font-size:12px;margin:5px 0}
+  @media (max-width:1200px){main{grid-template-columns:1fr}.col{border-right:none}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import { h, render } from "/vendor/preact.mjs";
+import { useState, useEffect, useRef } from "/vendor/hooks.mjs";
+import htm from "/vendor/htm.mjs";
+const html = htm.bind(h);
+
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts,
+    body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || r.statusText);
+  return j;
+};
+const md = t => (t||"").split(/\*\*(.+?)\*\*/g).map((p,i)=> i%2 ? html`<b>${p}</b>` : p);
+const fmt = ts => ts ? ts.slice(0, 16).replace("T", " ") : "";
+const SERVICES = ["payments-service","checkout-service","orders-service","inventory-service","auth-service","search-service","notification-service","ledger-service","api-gateway"];
+const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday"];
+
+function Toast({ msg }) { return msg ? html`<div class="toast">${msg}</div>` : null; }
+
+function Timeline({ events, sel, onSel, filter, setFilter }) {
+  const weeks = {};
+  events.forEach(e => { if (e.status !== "success") weeks[e.week || 99] = (weeks[e.week || 99] || 0) + 1; });
+  const max = Math.max(1, ...Object.values(weeks));
+  return html`
+    <h3>Pipeline memory · timeline</h3>
+    <div class="card" style="padding:10px">
+      <div class="small muted">Failures per week (46 weeks of GitHub Actions history)</div>
+      <div class="weeks">${Array.from({length:46},(_,i)=>html`<i title=${`week ${i+1}: ${weeks[i+1]||0} failures`} style=${`height:${(weeks[i+1]||0)/max*100}%`}></i>`)}</div>
+      <div class="row" style="margin-top:8px">
+        <select value=${filter.service} onChange=${e=>setFilter({...filter, service:e.target.value})}>
+          <option value="">All services</option>${SERVICES.map(s=>html`<option>${s}</option>`)}
+        </select>
+        <label class="row small" style="white-space:nowrap"><input type="checkbox" style="width:auto" checked=${filter.failures}
+          onChange=${e=>setFilter({...filter, failures:e.target.checked})}/> failures</label>
+      </div>
+    </div>
+    ${events.slice(0,250).map(e => html`
+      <div class=${"ev" + (sel===e.id?" sel":"")} onClick=${()=>onSel(e.id)}>
+        <span class=${"dot s-"+e.status}></span>
+        <div style="min-width:0">
+          <div class="t">${e.service}${e.source==="live"?html`<span class="live">LIVE</span>`:""}</div>
+          <div class="m">${fmt(e.timestamp)} · ${e.weekday?.slice(0,3)} · ${e.env} · ${e.change_type}</div>
+          ${e.error_signature && html`<div class="m mono" style="color:#fca5a5">${e.error_signature}</div>`}
+        </div>
+      </div>`)}`;
+}
+
+function Confidence({ v }) {
+  const c = v >= 75 ? "var(--ok)" : v >= 45 ? "var(--warn)" : "var(--bad)";
+  return html`<div class="row small"><span class="muted" style="width:78px">Confidence</span>
+    <div class="bar" style="flex:1"><i style=${`width:${v}%;background:${c}`}></i></div><b style="width:36px;text-align:right">${v}%</b></div>`;
+}
+
+function Evidence({ items }) {
+  if (!items?.length) return html`<div class="small muted">No relevant memories recalled.</div>`;
+  return items.map(m => m.kind === "feedback"
+    ? html`<div class=${"mem fb" + (m.verdict==="rejected"?" rej":"")}><div class="h">Engineer feedback · ${m.verdict?.toUpperCase()} · ${m.date}</div>${m.memory.slice(0,260)}</div>`
+    : html`<div class="mem"><div class="h">${m.date} · ${m.weekday||""} · ${m.service} · ${m.env} · <span class="mono">${m.signature||m.status}</span>${m.source==="live"?" · learned live":""}</div>
+        ${m.root_cause ? html`<div><b>Cause:</b> ${m.root_cause}</div>` : ""}
+        ${m.fix ? html`<div><b>Fixed by${m.fixed_by?" "+m.fixed_by:""}:</b> ${m.fix}</div>` : html`<div class="muted">${m.memory.slice(0,240)}</div>`}
+      </div>`);
+}
+
+function DiagnosisView({ d, compact }) {
+  if (!d) return null;
+  return html`<div class="diag">
+    <span class=${"seen " + (d.seen_before ? "y" : "n")}>${d.seen_before ? `SEEN BEFORE · ${d.times_seen}x` : (d.memory_on ? "NEW PATTERN" : "MEMORY OFF")}</span>
+    <h2>${d.headline}</h2>
+    <${Confidence} v=${d.confidence}/>
+    <div class="lbl">Root cause</div><div>${d.root_cause}</div>
+    <div class="lbl">Suggested fix</div><ol class="fix">${(d.fix_steps||[]).map(s=>html`<li>${s}</li>`)}</ol>
+    ${d.prevention ? html`<div class="lbl">Prevention</div><div class="small">${d.prevention}</div>` : ""}
+    ${!compact && d.memory_on ? html`<div class="lbl">Recalled from Hindsight memory (${d.evidence?.length||0})</div><${Evidence} items=${d.evidence}/>` : ""}
+    <div class="small muted" style="margin-top:8px">engine: ${d.engine}${d.interaction ? ` · interaction #${d.interaction}` : ""}</div>
+  </div>`;
+}
+
+function Incident({ eventId, memoryOn, refresh, toast, scenarios, onSimulated }) {
+  const [ev, setEv] = useState(null), [diag, setDiag] = useState(null), [cmp, setCmp] = useState(null);
+  const [busy, setBusy] = useState(""), [res, setRes] = useState({root_cause:"", fix:""}), [note, setNote] = useState("");
+  useEffect(() => { setCmp(null); if (!eventId) return;
+    api(`/api/events/${eventId}`).then(e => { setEv(e); setDiag(e.diagnosis || null);
+      const sc = scenarios.find(s => s.id === e.scenario); setRes(sc?.resolution || {root_cause:e.root_cause||"", fix:e.fix||""}); }); }, [eventId]);
+  const run = async (label, fn) => { setBusy(label); try { await fn(); } catch (e) { toast("Error: " + e.message); } setBusy(""); };
+  const simulate = id => run(id, async () => { const r = await api(`/api/simulate/${id}?memory_on=${memoryOn}`, {method:"POST"});
+    onSimulated(r.event.id); setEv(r.event); setDiag(r.diagnosis); setCmp(null); refresh(); });
+  const diagnose = () => run("diag", async () => setDiag(await api(`/api/events/${ev.id}/diagnose?memory_on=${memoryOn}`, {method:"POST"})));
+  const compare = () => run("cmp", async () => setCmp(await api(`/api/events/${ev.id}/compare`, {method:"POST"})));
+  const resolve = () => run("res", async () => { const e = await api(`/api/events/${ev.id}/resolve`, {method:"POST", body:res}); setEv(e); refresh(); toast("Fix retained to memory ✓ — the next similar failure will recall it"); });
+  const feedback = v => run("fb", async () => { await api(`/api/events/${ev.id}/feedback`, {method:"POST", body:{verdict:v, note}}); setNote(""); refresh(); toast(`Feedback (${v}) retained ✓ — future advice will ${v==="confirmed"?"prefer":"avoid"} this fix`); });
+  const story = scenarios.filter(s => s.id.startsWith("run")), replays = scenarios.filter(s => s.id.startsWith("replay"));
+  return html`
+    <div class="card">
+      <h3>Demo story · trigger a pipeline failure</h3>
+      <div class="steps">${story.map((s,i)=>html`<button class="step" disabled=${!!busy} onClick=${()=>simulate(s.id)}>
+        <div class="n">RUN ${i+1} ${busy===s.id?html`<span class="spin"></span>`:""}</div><div>${s.service}</div><div class="d">${s.title.split("- ")[1]}</div></button>`)}</div>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap">${replays.map(s=>html`<button class="btn sm ghost" disabled=${!!busy} onClick=${()=>simulate(s.id)}>${busy===s.id?html`<span class="spin"></span> `:""}${s.title.replace("Replay - ","↻ ")}</button>`)}</div>
+    </div>
+    ${!ev ? html`<div class="card muted">Pick a run above or click any event in the timeline.</div>` : html`
+    <div class="card">
+      <div class="row"><span class=${"dot s-"+ev.status}></span><b>${ev.service}</b><span class="muted small">run #${ev.run_id} · ${ev.env} · ${ev.stage||""} · ${fmt(ev.timestamp)} ${ev.weekday}</span></div>
+      <div class="small" style="margin-top:4px"><span class="mono">${ev.commit_sha}</span> ${ev.commit_message} — <span class="muted">${ev.author}</span></div>
+      <div class="small muted mono">${(ev.files_changed||[]).join("  ")}</div>
+      ${ev.error_log && html`<pre class="log">${ev.error_log}</pre>`}
+      ${ev.status!=="success" && html`<div class="row" style="margin-top:10px">
+        <button class="btn primary" disabled=${!!busy} onClick=${diagnose}>${busy==="diag"?html`<span class="spin"></span> `:""}Diagnose (memory ${memoryOn?"on":"off"})</button>
+        <button class="btn" disabled=${!!busy} onClick=${compare}>${busy==="cmp"?html`<span class="spin"></span> `:""}Compare memory off vs on</button></div>`}
+    </div>
+    ${cmp ? html`<div class="compare" style="margin-bottom:12px">
+        <div class="card off"><h3>Without memory</h3><${DiagnosisView} d=${cmp.memory_off} compact/></div>
+        <div class="card on"><h3>With Hindsight memory</h3><${DiagnosisView} d=${cmp.memory_on} compact/></div></div>` : ""}
+    ${diag && !cmp && html`<div class="card"><${DiagnosisView} d=${diag}/></div>`}
+    ${ev.source==="live" && ev.status!=="success" && html`<div class="card">
+      <h3>Close the loop · teach the agent</h3>
+      <div class="grid2">
+        <div><div class="lbl">Was the suggestion right?</div>
+          <textarea placeholder="optional note (what actually worked)" value=${note} onInput=${e=>setNote(e.target.value)}></textarea>
+          <div class="row" style="margin-top:6px"><button class="btn sm" disabled=${!!busy||!diag} onClick=${()=>feedback("confirmed")}>👍 Confirm</button>
+          <button class="btn sm" disabled=${!!busy||!diag} onClick=${()=>feedback("rejected")}>👎 Reject</button></div>
+          ${(ev.feedback||[]).map(f=>html`<div class="small muted" style="margin-top:4px">${f.verdict} by ${f.engineer} · ${fmt(f.timestamp)}</div>`)}
+        </div>
+        <div><div class="lbl">Record the real fix ${ev.fix ? "✓ retained" : ""}</div>
+          <textarea placeholder="root cause" value=${res.root_cause} onInput=${e=>setRes({...res, root_cause:e.target.value})}></textarea>
+          <textarea placeholder="fix that worked" style="margin-top:6px" value=${res.fix} onInput=${e=>setRes({...res, fix:e.target.value})}></textarea>
+          <button class="btn sm" style="margin-top:6px" disabled=${!!busy} onClick=${resolve}>${busy==="res"?html`<span class="spin"></span> `:""}Resolve & retain</button>
+        </div>
+      </div></div>`}
+    ${ev.status!=="success" && ev.source!=="live" && ev.fix && html`<div class="card"><h3>Recorded resolution</h3>
+      <div><b>Root cause:</b> ${ev.root_cause}</div><div style="margin-top:4px"><b>Fix (${ev.fixed_by}, ${ev.time_to_fix_min} min):</b> ${ev.fix}</div></div>`}
+    `}`;
+}
+
+function Chat({ toast }) {
+  const [msgs, setMsgs] = useState([{role:"assistant", content:"Hi, I'm DeployMind. I remember every build, deploy, failure and fix in your pipeline. Try: \"Is it safe to ship a payments-service config change on Friday?\" or \"How did we fix the search-service build OOM?\""}]);
+  const [text, setText] = useState(""), [busy, setBusy] = useState(false), end = useRef();
+  useEffect(() => end.current?.scrollIntoView({behavior:"smooth"}), [msgs]);
+  const send = async q => { q = q || text; if (!q.trim()) return; setText(""); const next = [...msgs, {role:"user", content:q}]; setMsgs(next); setBusy(true);
+    try { const r = await api("/api/chat", {method:"POST", body:{message:q, history:next.slice(1,-1).map(m=>({role:m.role, content:m.content}))}});
+      setMsgs([...next, {role:"assistant", content:r.answer, tools:r.tools}]); } catch (e) { toast(e.message); } setBusy(false); };
+  const sugg = ["What went wrong with payments-service deploys on Fridays?","How did we fix the search-service Docker OOM?","Which services had the most rollbacks?","Is a migration on inventory-service risky right now?"];
+  return html`<div class="chat">
+    <div class="msgs">${msgs.map(m=>html`<div class=${"msg "+(m.role==="user"?"u":"a")}>${md(m.content)}${m.tools?.length?html`<div class="tools">⚙ ${m.tools.map(t=>t.tool+"("+Object.values(t.args||{}).filter(Boolean).join(", ")+")").join(" → ")}</div>`:""}</div>`)}
+      ${busy && html`<div class="msg a"><span class="spin"></span> recalling…</div>`}<div ref=${end}></div></div>
+    <div class="row" style="flex-wrap:wrap;margin:6px 0">${sugg.map(s=>html`<button class="btn sm ghost" onClick=${()=>send(s)}>${s}</button>`)}</div>
+    <div class="row"><input placeholder="Ask about your pipeline history…" value=${text} onInput=${e=>setText(e.target.value)} onKeyDown=${e=>e.key==="Enter"&&send()}/>
+      <button class="btn primary" onClick=${()=>send()} disabled=${busy}>Send</button></div></div>`;
+}
+
+function Risk({ memoryOn, toast }) {
+  const [f, setF] = useState({service:"payments-service", change_type:"config", env:"production", weekday:"Friday", files:"config/payments/providers.yaml"});
+  const [r, setR] = useState(null), [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); try { setR(await api("/api/risk", {method:"POST", body:{...f, files:f.files.split(/[ ,]+/).filter(Boolean), memory_on:memoryOn}})); } catch(e){toast(e.message);} setBusy(false); };
+  const sel = (k, opts) => html`<select value=${f[k]} onChange=${e=>setF({...f,[k]:e.target.value})}>${opts.map(o=>html`<option>${o}</option>`)}</select>`;
+  return html`<div class="card">
+    <h3>Pre-deploy risk check</h3>
+    <div class="grid2"><div><div class="lbl">Service</div>${sel("service", SERVICES)}</div><div><div class="lbl">Change type</div>${sel("change_type", ["config","code","deps","infra","migration"])}</div>
+      <div><div class="lbl">Environment</div>${sel("env", ["production","staging"])}</div><div><div class="lbl">Day</div>${sel("weekday", DAYS)}</div></div>
+    <div class="lbl">Files changed</div><input value=${f.files} onInput=${e=>setF({...f, files:e.target.value})}/>
+    <button class="btn primary" style="margin-top:10px;width:100%" onClick=${go} disabled=${busy}>${busy?html`<span class="spin"></span> `:""}Get risk briefing</button>
+  </div>
+  ${r && html`<div class="card">
+    <div class="gauge"><div class=${"score lvl-"+r.level}>${r.risk_score ?? "?"}</div>
+      <div><div class=${"lvl-"+r.level} style="font-weight:700;text-transform:uppercase;font-size:12px">${r.level} risk</div><div>${r.headline}</div></div></div>
+    ${r.evidence?.length ? html`<div class="lbl">Last ${r.evidence.length} similar deploys (newest first)</div>
+      <div>${r.evidence.map(e=>html`<span class=${"sq s-"+e.status} title=${`${e.date} ${e.status} ${e.signature||""}`}></span>`)}</div>` : ""}
+    ${r.causes?.length ? html`<div class="lbl">What broke before, and what fixed it each time</div>
+      ${r.causes.map(c=>html`<div class="mem"><div class="h"><span class="mono">${c.signature}</span> · ${c.count}x · last ${c.last_seen}</div>${c.fix}</div>`)}` : ""}
+    <div class="lbl">Briefing</div><ul style="margin:4px 0;padding-left:18px">${(r.briefing||[]).map(b=>html`<li class="small" style="margin:3px 0">${b}</li>`)}</ul>
+  </div>`}`;
+}
+
+function Learning({ data }) {
+  if (!data) return null;
+  return html`<div class="card"><h3>Learning curve · live interactions</h3>
+    ${!data.interactions.length ? html`<div class="small muted">Run the demo story to see confidence climb as memory accumulates.</div>` :
+      data.interactions.map(r=>html`<div class="lc"><b>#${r.interaction}</b>
+        <div><div class="small">${r.service} <span class="muted">${r.seen_before?"· recalled":"· new"}</span></div>
+          <div class="bar"><i style=${`width:${r.confidence}%;background:${r.seen_before?"var(--ok)":"var(--warn)"}`}></i></div></div>
+        <span class="small">${r.confidence}%</span><span class="small muted">${r.verdict==="confirmed"?"👍":r.verdict==="rejected"?"👎":""}${r.resolved?" ✓fix":""}</span></div>`)}
+    <div class="small muted" style="margin-top:6px">${data.feedback_total} feedback signals · ${data.confirmed} confirmed · ${data.rejected} rejected</div></div>`;
+}
+
+function App() {
+  const [status, setStatus] = useState(null), [memoryOn, setMemoryOn] = useState(true);
+  const [events, setEvents] = useState([]), [filter, setFilter] = useState({service:"", failures:false});
+  const [sel, setSel] = useState(null), [tab, setTab] = useState("incident"), [scen, setScen] = useState([]);
+  const [ins, setIns] = useState(null), [msg, setMsg] = useState("");
+  const toast = m => { setMsg(m); setTimeout(()=>setMsg(""), 3800); };
+  const refresh = () => {
+    api(`/api/timeline?limit=1000&failures=${filter.failures}${filter.service?`&service=${filter.service}`:""}`).then(setEvents);
+    api("/api/status").then(setStatus); api("/api/insights").then(setIns); };
+  useEffect(refresh, [filter]);
+  useEffect(() => { api("/api/scenarios").then(setScen); }, []);
+  const reset = async () => { if (!confirm("Remove all live demo events and the memories learned from them?")) return;
+    await api("/api/demo/reset", {method:"POST"}); setSel(null); refresh(); toast("Live demo memories cleared"); };
+  return html`<div class="app">
+    <header>
+      <div><div class="logo">Deploy<span>Mind</span></div><div class="tag">CI/CD agent that remembers every build, deploy & fix</div></div>
+      <div class="spacer"></div>
+      ${status && html`<span class="pill">memory <b>${status.memory_backend==="hindsight"?"Hindsight · "+status.bank:"local"}</b></span>
+        <span class="pill">LLM <b>${status.llm}</b></span><span class="pill"><b>${status.events}</b> runs · <b>${status.failures}</b> failures</span>`}
+      <div class="toggle"><span class="small">Memory</span><button class=${"sw"+(memoryOn?" on":"")} onClick=${()=>setMemoryOn(!memoryOn)} title="toggle recall"></button><b class="small">${memoryOn?"ON":"OFF"}</b></div>
+      <button class="btn sm ghost" onClick=${reset}>Reset demo</button>
+    </header>
+    <main>
+      <div class="col"><${Timeline} events=${events} sel=${sel} onSel=${id=>{setSel(id); setTab("incident");}} filter=${filter} setFilter=${setFilter}/></div>
+      <div class="col">
+        <div class="tabs"><button class=${"tab"+(tab==="incident"?" on":"")} onClick=${()=>setTab("incident")}>Incident</button>
+          <button class=${"tab"+(tab==="chat"?" on":"")} onClick=${()=>setTab("chat")}>Ask DeployMind</button></div>
+        <div style=${tab==="incident"?"":"display:none"}><${Incident} eventId=${sel} memoryOn=${memoryOn} refresh=${refresh} toast=${toast} scenarios=${scen} onSimulated=${setSel}/></div>
+        <div style=${tab==="chat"?"":"display:none"}><${Chat} toast=${toast}/></div>
+      </div>
+      <div class="col"><${Risk} memoryOn=${memoryOn} toast=${toast}/><${Learning} data=${ins}/></div>
+    </main>
+    <${Toast} msg=${msg}/>
+  </div>`;
+}
+render(html`<${App}/>`, document.getElementById("root"));
+</script>
+</body>
+</html>

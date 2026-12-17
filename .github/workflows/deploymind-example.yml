@@ -1,0 +1,61 @@
+# Example: wire any GitHub Actions pipeline into DeployMind.
+# Copy into the repo you want to watch. Set repository secrets/variables:
+#   DEPLOYMIND_URL  - public URL of your DeployMind API (e.g. an ngrok / cloudflared tunnel to localhost:8000)
+#   SERVICE_NAME    - (variable) service name, e.g. checkout-service
+name: build-test-deploy-staging
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  predeploy-risk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - name: Ask DeployMind for a risk briefing (memory recall)
+        run: |
+          FILES=$(git diff --name-only HEAD~1 HEAD | jq -R . | jq -sc .)
+          curl -sf -X POST "$DEPLOYMIND_URL/api/predeploy" -H 'Content-Type: application/json' \
+            -d "{\"service\":\"${SERVICE_NAME}\",\"change_type\":\"config\",\"env\":\"staging\",\"files\":$FILES}" \
+            | jq -r .markdown >> "$GITHUB_STEP_SUMMARY" || echo "DeployMind unreachable - continuing"
+        env:
+          DEPLOYMIND_URL: ${{ secrets.DEPLOYMIND_URL }}
+          SERVICE_NAME: ${{ vars.SERVICE_NAME }}
+
+  build-test-deploy:
+    needs: predeploy-risk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Build & test
+        run: |
+          set -o pipefail
+          pip install -r requirements.txt 2>&1 | tee -a ci.log
+          pytest -q 2>&1 | tee -a ci.log
+      - name: Deploy
+        run: ./deploy.sh staging 2>&1 | tee -a ci.log
+
+      # Retain EVERY run (success or failure) so DeployMind learns base rates, not just failures.
+      - name: Report run to DeployMind (memory retain)
+        if: always()
+        run: |
+          STATUS=$([ "${{ job.status }}" = "success" ] && echo success || echo failure)
+          FILES=$(git diff --name-only HEAD~1 HEAD | jq -R . | jq -sc .)
+          LOG=$(tail -n 60 ci.log 2>/dev/null | jq -Rs . || echo '""')
+          jq -n --arg svc "$SERVICE_NAME" --arg st "$STATUS" --arg sha "${GITHUB_SHA::7}" \
+                --arg msg "$(git log -1 --pretty=%s)" --arg author "$GITHUB_ACTOR" --arg repo "$GITHUB_REPOSITORY" \
+                --argjson files "$FILES" --argjson log "$LOG" --argjson run "$GITHUB_RUN_ID" \
+            '{service:$svc, env:"staging", status:$st, workflow:"build-test-deploy-staging", stage:"deploy",
+              commit_sha:$sha, commit_message:$msg, author:$author, files_changed:$files, error_log:$log,
+              repo:$repo, run_id:$run}' > payload.json
+          RESP=$(curl -sf -X POST "$DEPLOYMIND_URL/api/ingest" -H 'Content-Type: application/json' -d @payload.json || echo '{}')
+          echo "$RESP" | jq -r '.markdown // "Run remembered by DeployMind."' >> "$GITHUB_STEP_SUMMARY"
+        env:
+          DEPLOYMIND_URL: ${{ secrets.DEPLOYMIND_URL }}
+          SERVICE_NAME: ${{ vars.SERVICE_NAME }}

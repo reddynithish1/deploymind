@@ -1,0 +1,14 @@
+{
+  "name": "deploymind",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CI/CD agent with long-term memory (Hindsight + Groq)",
+  "scripts": {
+    "start": "node scripts/start.js",
+    "dev": "node scripts/start.js",
+    "check": "node -e \"require('child_process').spawnSync(require('path').join('.venv', process.platform==='win32'?'Scripts/python.exe':'bin/python'), ['scripts/check_setup.py'], {stdio:'inherit'})\"",
+    "seed": "node -e \"require('child_process').spawnSync(require('path').join('.venv', process.platform==='win32'?'Scripts/python.exe':'bin/python'), ['scripts/seed_memory.py'], {stdio:'inherit'})\"",
+    "test": "node -e \"require('child_process').spawnSync(require('path').join('.venv', process.platform==='win32'?'Scripts/python.exe':'bin/python'), ['-m','pytest','-q'], {stdio:'inherit'})\""
+  },
+  "engines": { "node": ">=16" }
+}
